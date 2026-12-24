@@ -1,0 +1,11 @@
+node_modules
+raw
+data/legends.json
+data/era.json
+test/shots
+.vercel
+.DS_Store
+# notes for working on it, not part of the product
+.remember
+CLAUDE.md
+IDEAS.md

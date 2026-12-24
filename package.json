@@ -1,0 +1,17 @@
+{
+  "name": "chess-recap",
+  "private": true,
+  "scripts": {
+    "data": "sh scripts/fetch.sh && node --max-old-space-size=6000 scripts/legends.js && node --max-old-space-size=6000 scripts/era.js",
+    "build": "node --max-old-space-size=6000 scripts/build.js",
+    "test": "node test/ideas.js && node --max-old-space-size=6000 test/moves.js && node --max-old-space-size=6000 test/identify.js && node --max-old-space-size=6000 test/ordinary.js",
+    "page": "node test/page.js",
+    "averages": "node scripts/averages.js",
+    "card": "node scripts/card.js"
+  },
+  "devDependencies": {
+    "chess.js": "^1.4.0",
+    "playwright-core": "^1.50.0"
+  },
+  "homepage": "https://chess-recap.vercel.app"
+}
