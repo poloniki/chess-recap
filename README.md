@@ -1,6 +1,6 @@
 # Your year in chess
 
-**Try it: https://mychessyear.vercel.app**
+**Try it: https://mychessyear.com**
 
 A New Year recap for chess players that says something surprising instead of counting games. Type a Chess.com or Lichess nickname and see:
 
