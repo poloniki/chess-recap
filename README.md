@@ -1,5 +1,7 @@
 # Your year in chess
 
+**Try it: https://mychessyear.vercel.app**
+
 A New Year recap for chess players that says something surprising instead of counting games. Type a Chess.com or Lichess nickname and see:
 
 - which of 48 legends and current stars you played like this year, in openings and in style
