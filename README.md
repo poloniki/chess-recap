@@ -11,8 +11,6 @@ A New Year recap for chess players that says something surprising instead of cou
 
 Every section can be shared as a picture.
 
-**Try it: https://chess-recap.vercel.app**
-
 ## How it works
 
 One HTML file, no framework and no server. Your browser asks the public API of Chess.com or Lichess for your games, one request at a time, and keeps them, so asking again fetches only what is new. Nothing about you is sent anywhere else.
