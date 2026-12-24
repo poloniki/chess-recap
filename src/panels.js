@@ -1,3 +1,9 @@
+// The sections of the page. Each takes what recap() found and draws it. Nothing here counts games.
+import { play, startBoard } from './core.js';
+import { pct } from './engine.js';
+import { STAFF, balances, bare, nameOf, ranking, square, squares, verdict } from './ideas.js';
+import { $, board, el, glyph, notation, numbered, snow, state, title } from './dom.js';
+
 // ---------- The panels: one finding each, in giant letters ----------
 const num = n => Math.round(n).toLocaleString('en'), plus = n => (n > 0 ? '+' : n < 0 ? '\u2212' : '') + num(Math.abs(n)), many = (n, one, more = one + 's') => num(n) + ' ' + (n === 1 ? one : more);
 const numberedMove = (san, ply) => (ply >> 1) + 1 + (ply % 2 ? '...' : '.') + san;
@@ -12,6 +18,7 @@ const panel = (line, name, say, ...picture) => {
 };
 const PIECE = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
 const outcome = g => (g.res === 1 ? 'You won' : g.res ? 'You drew' : 'You lost') + (g.how ? ' ' + g.how : '');
+const date = g => new Date(g.time * 1000).toLocaleString('en', { month: 'long', day: 'numeric', timeZone: state.tz });
 const rival = g => g.vs + (g.vsRating ? ' (' + g.vsRating + ')' : '');
 
 const dataUrl = blob => new Promise(done => { const f = new FileReader(); f.onload = () => done(f.result); f.readAsDataURL(blob); });
@@ -19,11 +26,11 @@ const dataUrl = blob => new Promise(done => { const f = new FileReader(); f.onlo
 // ---------- Sharing: the section as a picture, and one line of text ----------
 // A picture may not load anything, so the web fonts are written into the styles. Without a connection it uses the page's fallback fonts.
 let looks;
-const styles = () => looks ||= (async () => {
+export const styles = () => looks ||= (async () => {
   const get = async url => { const r = await fetch(url); if (!r.ok) throw Error(url + ' ' + r.status); return r; };
-  const parts = (await (await get(document.querySelector('link[rel=stylesheet]').href)).text()).split(/(https:[^)]+)/); // every second part is the address of a font
+  const parts = (await (await get(document.querySelector('link[href*="fonts.googleapis"]').href)).text()).split(/(https:[^)]+)/); // every second part is the address of a font
   return (await Promise.all(parts.map(async (part, i) => i % 2 ? dataUrl(await (await get(part)).blob()) : part))).join('');
-})().catch(err => { console.warn(err); looks = null; return ''; }).then(fonts => fonts + document.querySelector('style').textContent);
+})().catch(err => { console.warn(err); looks = null; return ''; }).then(fonts => fonts + $('look').textContent);
 
 // The browser lays the section out once more in a hidden frame as wide as a phone, and that becomes the picture. 4:5 or taller.
 async function picture(box) {
@@ -36,7 +43,7 @@ async function picture(box) {
   try {
     const { body, fonts } = frame.contentDocument, width = frame.clientWidth, canvas = el('canvas'), image = new Image();
     body.className = 'card';
-    body.append(el('style', '', await styles()), el('h1', '', player + '\u2019s ' + YEAR + ' in chess'), $('lights').cloneNode(true), home);
+    body.append(el('style', '', await styles()), el('h1', '', state.player + '\u2019s ' + state.year + ' in chess'), $('lights').cloneNode(true), home);
     body.getBoundingClientRect(); // makes it ask for the fonts
     await fonts.ready;
     const height = body.scrollHeight;
@@ -50,16 +57,16 @@ async function picture(box) {
 
 // These take the text from a link, but none of them takes a picture that way. So the picture is copied, ready to paste.
 const NETWORKS = { X: 'https://x.com/intent/post?text=', Telegram: 'https://t.me/share/url?url=', WhatsApp: 'https://wa.me/?text=', Threads: 'https://www.threads.com/intent/post?text=', Reddit: 'https://www.reddit.com/submit?title=' };
-function share(box, line) {
+export function share(box, line) {
   const go = el('button', '', 'Share'), row = el('div', 'share', go);
   go.type = 'button';
   go.onclick = async () => {
-    const text = line + ' My ' + YEAR + ' in chess' + (location.protocol === 'file:' ? '.' : ': ' + location.origin + location.pathname), phone = matchMedia('(pointer:coarse)').matches && navigator.canShare;
+    const text = line + ' My ' + state.year + ' in chess' + ': ' + location.origin + location.pathname, phone = matchMedia('(pointer:coarse)').matches && navigator.canShare;
     box.querySelector('.replay')?.halt(); // the picture shows the position that matters
     go.disabled = true;
     go.textContent = 'Drawing\u2026';
     const drawn = picture(box), copied = phone ? false : (async () => navigator.clipboard.write([new ClipboardItem({ 'image/png': drawn })]))().then(() => true, () => false); // asked for right away: a browser only allows it straight after a click
-    const file = await drawn.then(blob => new File([blob], 'my-' + YEAR + '-in-chess.png', { type: 'image/png' }), err => { console.error(err); });
+    const file = await drawn.then(blob => new File([blob], 'my-' + state.year + '-in-chess.png', { type: 'image/png' }), err => { console.error(err); });
     if (phone && file && navigator.canShare({ files: [file] })) { // the phone's own menu has every app, Instagram too
       const done = await navigator.share({ files: [file], text }).then(() => true, err => err.name === 'AbortError');
       go.disabled = false;
@@ -76,7 +83,7 @@ function share(box, line) {
 
 // ---------- Games that play themselves, with a knock for every move ----------
 let ear, heard = 0, playing;
-const listen = () => { try { ear ||= new AudioContext(); ear.resume().catch(() => {}); } catch (err) { console.warn(err); } }; // called on a click, because a browser allows no sound before one
+export const listen = () => { try { ear ||= new AudioContext(); ear.resume().catch(() => {}); } catch (err) { console.warn(err); } }; // called on a click, because a browser allows no sound before one
 // A wooden piece put down on a wooden board: three short tones that die away at once, and a trace of noise. A capture is two taps.
 let wood;
 function knock(hard) {
@@ -141,10 +148,9 @@ function andYou(name, res, game) {
     + (res === 1 ? 'Same path, very different ending.' : res ? name + ' held the draw.' : 'Some paths are better left alone.')];
 }
 
-function ghostPanel(games) {
-  const f = ghost(games, D);
+function ghostPanel(f) {
   if (!f) return null;
-  const { game, plies, row } = f, stars = [row.w, row.b].map(i => D.legends[i]), names = stars.map(l => l.last), [me, them] = game.s === 1 ? names : [...names].reverse();
+  const { game, plies, row, stars } = f, names = stars.map(l => l.last), [me, them] = game.s === 1 ? names : [...names].reverse();
   const turn = plies % 2 ? -1 : 1, moves = game.s === 1 ? Math.ceil(plies / 2) : Math.floor(plies / 2), next = row.moves[plies], yours = game.moves[plies];
   const res = game.s === 1 ? row.res : 1 - row.res, [word, why] = andYou(me, res, game), line = 'I followed ' + me + ' against ' + them + (row.year ? ', ' + row.year + ',' : '') + ' for ' + many(moves, 'move') + ' without knowing it. ' + me + (res === 1 ? ' won' : res ? ' drew' : ' lost') + '. I ' + (game.res === 1 ? 'won' : game.res ? 'drew' : 'lost') + '.';
   const box = panel('', 'In famous footsteps', [
@@ -160,22 +166,21 @@ function ghostPanel(games) {
   return box;
 }
 
-function agePanel(games, rank, year) {
-  if (!rank) return null;
-  const top = D.ages[rank[0].i], score = i => rank.find(r => r.i === i).score, E = { legends: D.ages, tree: D.ageTree, names: D.names };
-  const why = most([1, -1].map(s => [s, sharedLine(games, E, rank[0].i, s)]).filter(x => x[1] && x[1].name !== 'Opening' && x[1].legend >= .03), x => x[1].you * x[1].legend);
-  const intro = giant('Your openings belong in the', top.last), old = many(oldness(parseInt(top.last), year), 'year') + ' old';
+function agePanel(a) {
+  if (!a) return null;
+  const top = a.all[a.top], why = a.why;
+  const intro = giant('Your openings belong in the', top.last), old = many(a.old, 'year') + ' old';
   intro.className = 'year';
   return panel('My openings belong in the ' + top.last + '. As a chess player I am ' + old + '.', 'Your chess age', [
     intro,
     giant('So as a chess player you are', old),
     p('Each bar shows how much your openings overlap with what was played in that decade.'),
-    why ? p(why[1].name + ' with ' + (why[0] === 1 ? 'White' : 'Black') + ': ' + pct(why[1].you) + ' of your games, ' + pct(why[1].legend) + ' of games in the ' + top.last + '.') : '',
-  ], el('div', 'decades', ...D.ages.map((a, i) => {
-    const bar = el('i', i === rank[0].i ? 'you' : '');
-    bar.style.width = 100 * score(i) / rank[0].score + '%';
-    const row = el('div', '', el('span', '', a.last), el('div', '', bar));
-    row.title = a.last + ': ' + pct(score(i)) + ' overlap';
+    why ? p(why.name + ' with ' + (why.s === 1 ? 'White' : 'Black') + ': ' + pct(why.you) + ' of your games, ' + pct(why.legend) + ' of games in the ' + top.last + '.') : '',
+  ], el('div', 'decades', ...a.all.map((x, i) => {
+    const bar = el('i', i === a.top ? 'you' : '');
+    bar.style.width = 100 * x.score / top.score + '%';
+    const row = el('div', '', el('span', '', x.last), el('div', '', bar));
+    row.title = x.last + ': ' + pct(x.score) + ' overlap';
     return row;
   })));
 }
@@ -195,13 +200,13 @@ function graph(line, words, ends, more = '') {
 // Plain numbers, each with a remark that depends on the number.
 function statsPanel(s, year) {
   if (!s) return null;
-  const date = g => new Date(g.time * 1000).toLocaleString('en', { month: 'long', day: 'numeric' }), clock = h => String(h).padStart(2, '0') + ':00', hours = Math.round(s.hours), r = s.rating, drawn = s.games - s.won - s.lost, busy = s.busiest.length;
+  const clock = h => String(h).padStart(2, '0') + ':00', hours = Math.round(s.hours), r = s.rating, drawn = s.games - s.won - s.lost, busy = s.busiest.n;
   const tile = (what, number, ...why) => el('div', '', el('span', '', what), el('strong', '', number), el('p', '', ...why));
   const films = Math.round(hours / 6.5), fullest = Math.max(...s.calendar.map(x => x.games)), top = Math.max(...s.clock), peakGap = r && r.peak.elo - r.to, change = r && r.to - r.from, [way, share] = s.ways?.[0] || [];
   const days = el('div', 'year-days', ...Array.from({ length: 12 }, (_, m) => el('div', '', el('span', '', new Date(year, m).toLocaleString('en', { month: 'short' })), ...Array.from({ length: new Date(year, m + 1, 0).getDate() }, (_, d) => {
     const n = s.calendar.find(x => x.month === m && x.day === d + 1)?.games || 0, cell = el('i');
     if (n) cell.style.background = 'color-mix(in srgb, var(--red) ' + Math.round(30 + 70 * n / fullest) + '%, var(--paper))';
-    cell.title = date({ time: new Date(year, m, d + 1, 12) / 1000 }) + ': ' + (n ? many(n, 'game') : 'no games');
+    cell.title = new Date(year, m, d + 1).toLocaleString('en', { month: 'long', day: 'numeric' }) + ': ' + (n ? many(n, 'game') : 'no games');
     return cell;
   }))));
   const day = s.best && el('div', 'day-hours', ...s.clock.map((n, h) => {
@@ -217,7 +222,7 @@ function statsPanel(s, year) {
     hours > 3 ? el('p', 'loud', films > 1 ? 'You could have watched The Queen\u2019s Gambit ' + films + ' times.' : 'As long as The Queen\u2019s Gambit, with your own blunders in it.') : '',
     p(many(s.games, 'game') + ' on ' + many(s.days, 'day') + '.' + (s.games === 600 && s.longest.url.includes('lichess') ? ' Lichess is slow, so these are only your latest 600 games.' : '') + ' Every square is a day: the redder, the more games.'),
     days,
-    ...(day ? [el('p', 'loud', 'Your best hour is ' + clock(s.best.hour) + ': you score ' + pct(s.best.score) + '. At ' + clock(s.worst.hour) + ' it is ' + pct(s.worst.score) + '. ' + nap(s.worst.hour)),
+    ...(day ? [el('p', 'loud', 'Your best hour is ' + clock(s.best.hour) + ': you score ' + pct(s.best.score) + '. At ' + clock(s.worst.hour) + ' it is ' + pct(s.worst.score) + '. ' + nap(s.worst.hour) + (state.tz === Intl.DateTimeFormat().resolvedOptions().timeZone ? '' : ' (The clock is the one in ' + state.tz.split('/').pop().replaceAll('_', ' ') + '.)')),
       el('div', '', day, el('div', 'ends', el('span', '', '00:00'), el('span', '', 'when you play: best hour red, worst white'), el('span', '', '23:00')))] : []),
   ], el('div', 'numbers',
     el('div', 'wide', el('span', '', 'You scored'), el('strong', '', pct(s.score)), results, el('p', '', num(s.won) + ' won, ' + num(drawn) + ' drawn, ' + num(s.lost) + ' lost. ' + (s.won > s.lost ? 'Somebody had to win them.' : s.won < s.lost ? 'You are a generous person.' : 'Perfectly balanced.'))),
@@ -225,7 +230,7 @@ function statsPanel(s, year) {
     r ? tile('Your peak', num(r.peak.elo), date(r.peak) + '. ' + (peakGap > 50 ? 'You should have stopped that evening.' : 'And you are still close to it.')) : '',
     s.winning.n > 1 ? tile('Wins in a row', num(s.winning.n), 'Up to ' + date(s.winning.end) + '. You felt unbeatable.') : '',
     s.losing.n > 1 ? tile('Losses in a row', num(s.losing.n), 'Up to ' + date(s.losing.end) + '. \u201cLast one\u201d, you said, every time.') : '',
-    tile('Games in one day', num(busy), date(s.busiest[0]) + '. ' + (busy >= 30 ? 'Did you eat?' : busy >= 10 ? 'Just one more, right?' : 'Very reasonable.')),
+    tile('Games in one day', num(busy), date(s.busiest.day) + '. ' + (busy >= 30 ? 'Did you eat?' : busy >= 10 ? 'Just one more, right?' : 'Very reasonable.')),
     s.pause ? tile('Longest break', many(s.pause.days, 'day'), s.pause.days < 3 ? 'You never really stopped.' : 'From ' + date(s.pause.from) + '. ' + (s.pause.days >= 14 ? 'You quit chess. It did not last.' : 'A holiday, or a bad loss?')) : '',
     s.scalp ? tile('Best player you beat', num(s.scalp.vsRating), s.scalp.vs + ', ' + date(s.scalp) + '. Frame it. ', link(s.scalp.url, 'The game')) : '',
     tile('Longest game', many(Math.ceil(s.longest.moves.length / 2), 'move'), (s.longest.res === 1 ? 'And you won it. ' : s.longest.res ? 'For a draw. ' : 'And then you lost it. '), link(s.longest.url, 'The game')),
@@ -249,29 +254,29 @@ function breakingPanel(b) {
 }
 
 // The three biggest, fast, with a breath at the worst moment.
-const reel = (list, what) => [...list].sort((a, b) => b.behind - a.behind).slice(0, 3).map(({ game, plies }) => {
+const reel = (list, what) => list.map(({ game, plies }) => {
   const sums = balances(game.moves, game.s);
   return { moves: game.moves, s: game.s, pace: ply => ply === plies ? 1000 : within(35, 5000 / game.moves.length, 120),
     say: ply => { const x = sums[ply - 1] || 0; return what + game.vs + ', move ' + Math.ceil(ply / 2) + ': ' + (x ? many(Math.abs(x), 'point') + (x < 0 ? ' behind' : ' ahead') : 'level'); } };
 });
 function robberyPanel(r, n) {
   if (!r) return null;
-  const best = most(r.stolen, x => x.behind) || most(r.given, x => x.behind), stolen = r.stolen.length > 0, per = (list, usual) => (100 * list.length / n).toFixed(1) + ' in 100 games, usual ' + (100 * usual).toFixed(1);
-  return panel('I stole ' + many(r.stolen.length, 'lost game') + ' and gave away ' + many(r.given.length, 'won game') + '.', 'Robberies of the year', [
-    el('div', 'pair', el('div', '', giant('You stole', num(r.stolen.length)), p(per(r.stolen, D.normal.stolen))), el('div', '', giant('You gave away', num(r.given.length)), p(per(r.given, D.normal.given)))),
+  const { stolen, given } = r.best, best = stolen[0] || given[0], stole = stolen.length > 0, per = (count, usual) => (100 * count / n).toFixed(1) + ' in 100 games, usual ' + (100 * usual).toFixed(1);
+  return panel('I stole ' + many(r.stolen, 'lost game') + ' and gave away ' + many(r.given, 'won game') + '.', 'Robberies of the year', [
+    el('div', 'pair', el('div', '', giant('You stole', num(r.stolen)), p(per(r.stolen, r.usual.stolen))), el('div', '', giant('You gave away', num(r.given)), p(per(r.given, r.usual.given)))),
     p('A stolen game: you were at least five points of material behind for three full moves, and still won. A game given away is the reverse.'),
-    p((stolen ? 'Your best: ' : 'Your costliest: ') + many(best.behind, 'point') + (stolen ? ' behind against ' : ' ahead of ') + rival(best.game) + ' at move ' + Math.ceil(best.plies / 2) + '. ' + outcome(best.game) + ' at move ' + Math.ceil(best.game.moves.length / 2) + '. ', link(best.game.url, 'The game')),
-  ], replay([...reel(r.stolen, 'Stolen from '), ...reel(r.given, 'Given to ')], board(best.game.moves.slice(0, best.plies), best.game.s), (stolen ? 'Your best' : 'Your costliest') + ', move ' + Math.ceil(best.plies / 2)));
+    p((stole ? 'Your best: ' : 'Your costliest: ') + many(best.behind, 'point') + (stole ? ' behind against ' : ' ahead of ') + rival(best.game) + ' at move ' + Math.ceil(best.plies / 2) + '. ' + outcome(best.game) + ' at move ' + Math.ceil(best.game.moves.length / 2) + '. ', link(best.game.url, 'The game')),
+  ], replay([...reel(stolen, 'Stolen from '), ...reel(given, 'Given to ')], board(best.game.moves.slice(0, best.plies), best.game.s), (stole ? 'Your best' : 'Your costliest') + ', move ' + Math.ceil(best.plies / 2)));
 }
 
 const mated = g => g.mater ? p('When you are mated, it is by a ' + PIECE[g.mater.p] + ' ' + pct(g.mater.share) + ' of the time, usual ' + pct(g.mater.usual) + '.') : '';
-function graveyardPanel(t, g) {
+function graveyardPanel(g) {
   if (!g) return null;
   const top = Math.max(...g.heat), box = el('div', 'board heat');
   for (let i = 0; i < 64; i++) {
     const q = i ^ 56, cell = el('i', q === g.square ? 'mark' : '');
     cell.style.background = 'color-mix(in srgb, var(--red) ' + Math.round(100 * Math.max(0, (g.heat[q] - 1) / (top - 1))) + '%, var(--paper))';
-    cell.title = square(q) + ': ' + many(t.square[q], 'loss', 'losses') + ', ' + (t.square[q] / (D.normal.deathSquares[q] * t.deaths)).toFixed(1) + ' times the usual';
+    cell.title = square(q) + ': ' + many(g.counts[q], 'loss', 'losses') + ', ' + g.against[q].toFixed(1) + ' times the usual';
     box.append(cell);
   }
   box.append(...notation(1));
@@ -279,7 +284,7 @@ function graveyardPanel(t, g) {
   box.setAttribute('aria-label', 'Where your pieces are taken, compared with other players. Worst: ' + square(g.square));
   return panel('My cursed square is ' + square(g.square) + '. That is where my pieces go to die.', 'Where your pieces die', [
     giant('Your cursed square is', square(g.square)),
-    p(num(t.square[g.square]) + ' of your pieces were taken there, ' + g.times.toFixed(1) + ' times the usual share. The redder a square, the more often you lose something on it compared with other players.'),
+    p(num(g.counts[g.square]) + ' of your pieces were taken there, ' + g.times.toFixed(1) + ' times the usual share. The redder a square, the more often you lose something on it compared with other players.'),
     g.killer ? '' : mated(g),
     p('The board is seen from your side, so in your Black games ' + square(g.square) + ' here is ' + square(g.square ^ 56) + '.'),
   ], box);
@@ -332,7 +337,7 @@ function employeePanel(e) {
 // Such a worker cannot read the page's other Blobs either, so the wasm travels inside its script as a data: address.
 const ENGINE = 'https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single', ENGINE_HASH = 'sha384-wqfh5aabHNdE3A9Qn1PfZ8ibKwAiR1Fl6PycOpJjJcUSPEsNdI5/XGmbs0HtYgpo';
 let engine; // fetched while your games are still being read, so that it is there when it is needed
-const wake = () => engine ||= (async () => {
+export const wake = () => engine ||= (async () => {
   const file = async (url, options) => { const r = await fetch(url, options); if (!r.ok) throw Error(url + ' ' + r.status); return r; };
   const [js, data] = await Promise.all([file(ENGINE + '.js', { integrity: ENGINE_HASH }).then(r => r.text()), file(ENGINE + '.wasm').then(r => r.arrayBuffer())]);
   const wasm = await dataUrl(new Blob([data], { type: 'application/wasm' }));
@@ -378,15 +383,14 @@ function thinkingPanel(t) {
 }
 
 // The position first. Once you look at the board, your move is played on it and the verdict follows.
-function thinkPanel(games) {
-  const t = longestThink(games);
+function thinkPanel(t) {
   if (!t) return null;
   const { game, ply } = t, before = game.moves.slice(0, ply), b = startBoard();
   before.forEach((m, i) => play(b, m, i % 2 ? -1 : 1));
   const m = play(b.slice(), game.moves[ply], game.s), moves = squares(game.moves.slice(0, ply + 1)), mine = moves.pop(), name = numberedMove(bare(game.moves[ply]), ply);
   const ending = el('div', 'say ending'), box = panel('', 'Your longest think', [
     giant('In ' + game.speed + ', one move took you', minutes(t.seconds)),
-    p('Against ' + rival(game) + ', ' + new Date(game.time * 1000).toLocaleString('en', { month: 'long', day: 'numeric' }) + '. What would you play here?'),
+    p('Against ' + rival(game) + ', ' + date(game) + '. What would you play here?'),
   ], board(before, game.s));
   box.classList.add('told', 'think');
   box.append(ending);
@@ -413,10 +417,10 @@ function thinkPanel(games) {
   return box;
 }
 
-function homeworkPanel(games, twin) {
-  const list = homework(games, D.wins[twin]), name = D.legends[twin].last;
-  if (!list) return null;
-  return panel(name + ' gave me homework for ' + (YEAR + 1) + '.', 'Homework for ' + (YEAR + 1), [
+function homeworkPanel(h) {
+  if (!h) return null;
+  const { name, list } = h;
+  return panel(name + ' gave me homework for ' + (state.year + 1) + '.', 'Homework for ' + (state.year + 1), [
     giant('Your teacher is', name),
     p((list.length === 1 ? 'A win' : many(list.length, 'win')) + ' by your opening twin that start' + (list.length === 1 ? 's' : '') + ' the way you play. Each board shows where your paths part.'),
   ], el('div', 'boards', ...list.map(w => el('figure', '', board(w.moves.slice(0, w.plies), w.s), el('figcaption', '', el('b', '', (w.s === 1 ? name + ' \u2013 ' + w.vs.split(',')[0] : w.vs.split(',')[0] + ' \u2013 ' + name) + (w.year ? ', ' + w.year : '')), el('span', '', 'The same as yours up to move ' + Math.ceil(w.plies / 2)),
@@ -432,21 +436,8 @@ function finalePanel(user, year, list) {
   return box;
 }
 
-// In order down the page. Each is a function, so the page can breathe between them. `all` includes the games under ten moves.
-function panels(games, all, twin, user, year) {
-  const f = { year, games: games.length, normal: D.normal };
-  return [
-    () => statsPanel(stats(all), year),
-    () => ghostPanel(games),
-    () => { const rank = age(games, D); f.decade = rank && parseInt(D.ages[rank[0].i].last); return agePanel(games, rank, year); },
-    () => breakingPanel(f.tilt = breaking(all)),
-    () => robberyPanel(f.odd = robberies(games), games.length),
-    () => { f.t = tally(games); return graveyardPanel(f.t, f.grave = graveyard(f.t, D.normal)); },
-    () => nemesisPanel(f.grave),
-    () => employeePanel(f.staff = employee(f.t, D.normal)),
-    () => thinkingPanel(thinking(games)),
-    () => thinkPanel(games),
-    () => homeworkPanel(games, twin),
-    () => finalePanel(user, year, resolutions(f)),
-  ];
-}
+// In order down the page.
+export const panels = f => [
+  statsPanel(f.stats, f.year), ghostPanel(f.ghost), agePanel(f.age), breakingPanel(f.breaking), robberyPanel(f.odd, f.games), graveyardPanel(f.grave), nemesisPanel(f.grave), employeePanel(f.staff),
+  thinkingPanel(f.thinking), thinkPanel(f.think), homeworkPanel(f.homework), finalePanel(f.user, f.year, f.plans),
+].filter(Boolean);

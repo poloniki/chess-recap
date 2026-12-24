@@ -2,15 +2,25 @@
   "name": "chess-recap",
   "private": true,
   "scripts": {
-    "data": "sh scripts/fetch.sh && node --max-old-space-size=6000 scripts/legends.js && node --max-old-space-size=6000 scripts/era.js",
-    "build": "node --max-old-space-size=6000 scripts/build.js",
+    "data": "sh scripts/fetch.sh && node --max-old-space-size=6000 scripts/legends.js && node --max-old-space-size=6000 scripts/era.js && node --max-old-space-size=6000 scripts/build.js",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
     "test": "node test/ideas.js && node --max-old-space-size=6000 test/moves.js && node --max-old-space-size=6000 test/identify.js && node --max-old-space-size=6000 test/ordinary.js",
     "page": "node test/page.js",
-    "averages": "node scripts/averages.js",
-    "card": "node scripts/card.js"
+    "averages": "node scripts/averages.js"
   },
   "devDependencies": {
     "chess.js": "^1.4.0",
     "playwright-core": "^1.50.0"
+  },
+  "dependencies": {
+    "@vercel/functions": "^4.0.8",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

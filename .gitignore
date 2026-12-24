@@ -10,3 +10,5 @@ test/shots
 CLAUDE.md
 IDEAS.md
 .env*
+.next
+next-env.d.ts

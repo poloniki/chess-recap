@@ -1,7 +1,7 @@
 // 326 ordinary Lichess players: answers must differ from person to person, and nothing may come out broken.
 // The sample has no clocks, times or opponents' names, so ideas 3, 7 and 8 are checked in test/ideas.js.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), E = require('../scripts/load.js');
-const html = fs.readFileSync(path.join(__dirname, '../dist/chess-twin.html'), 'utf8'), D = E.unpack(JSON.parse(zlib.gunzipSync(Buffer.from(/<script id="data"[^>]*>(.*?)<\/script>/s.exec(html)[1], 'base64'))));
+const D = E.unpack(JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, '../public/legends.bin')))));
 
 exports.players = () => { // nickname -> games, in the same shape the page uses
   const by = {};

@@ -1,3 +1,2 @@
-// core.js, engine.js and ideas.js as one scope, the way the page runs them.
-const fs = require('fs'), path = require('path'), src = f => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8').replace(/^if \(typeof module.*$/gm, '');
-module.exports = new Function(src('core.js') + src('engine.js') + src('ideas.js') + '\nreturn { startBoard, origins, attacked, play, key, parsePgn, sanList, TRAITS, habits, styleOf, styleTwins, openingMoves, openingTwins, sharedLine, readTree, DEPTH, unpack, bare, balances, readGhosts, ghost, age, breaking, stats, robberies, follow, tally, graveyard, employee, longestThink, homework, thinking, squares, nameOf, ranking, verdict, resolutions };')();
+// The shared code, for the scripts and the tests.
+module.exports = { ...require('../src/core.js'), ...require('../src/engine.js'), ...require('../src/ideas.js') };

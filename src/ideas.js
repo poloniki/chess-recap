@@ -1,10 +1,13 @@
+import { PIECES, VALUE, startBoard, origins, attacked, play } from './core.js';
+import { openingTwins, readTree } from './engine.js';
+
 // ---------- The ideas ----------
 // Each function finds one thing in your games, or returns null when there is nothing to say. No page code here, so tests can run it.
-const bare = m => m.replace(/[+#!?]+$/, ''), SLOW = /daily|correspondence/i;
-const most = (list, score) => list.reduce((a, b) => a === null || score(b) > score(a) ? b : a, null);
+export const bare = m => m.replace(/[+#!?]+$/, ''), SLOW = /daily|correspondence/i;
+export const most = (list, score) => list.reduce((a, b) => a === null || score(b) > score(a) ? b : a, null);
 
 // The page's data, from its compact form.
-function unpack(D) {
+export function unpack(D) {
   D.tree = readTree(D.tree, D.legends.length);
   D.ageTree = readTree(D.ageTree, D.ages.length);
   D.ghosts = readGhosts(D.ghosts);
@@ -13,7 +16,7 @@ function unpack(D) {
 }
 
 // Material after every ply, seen from the side of s.
-function balances(moves, s) {
+export function balances(moves, s) {
   const b = startBoard(), out = [];
   for (let i = 0, sum = 0; i < moves.length; i++) {
     const side = i % 2 ? -1 : 1, m = play(b, moves[i], side);
@@ -25,7 +28,7 @@ function balances(moves, s) {
 
 // 1. Ghost game: the longest start you share with a game between two of the 48.
 // One line per game, sorted: white, black, White's result, year, moves shared with the line before, the other moves.
-function readGhosts(text) {
+export function readGhosts(text) {
   let last = [];
   return text.split('\n').map(row => {
     const [w, b, res, year, shared, rest] = row.split(',');
@@ -34,7 +37,7 @@ function readGhosts(text) {
   });
 }
 
-function ghost(games, D) {
+export function ghost(games, D) {
   const G = D.ghosts, same = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i; };
   let best = null;
   for (const game of games) {
@@ -53,17 +56,18 @@ function ghost(games, D) {
 }
 
 // 2. Chess age: every decade is one more "player".
-const age = (games, D) => {
+export const age = (games, D) => {
   const rank = openingTwins(games, { legends: D.ages, tree: D.ageTree });
   return rank[0].score > 0 ? rank : null;
 };
 
 // The year in numbers: plain facts about every game. `clock` is what is left after each move, so the time spent is what is gone plus the increments.
-function stats(games) {
+// `at` turns a game's time into a Date that reads as the clock on the player's wall: a server lives in another time zone.
+export function stats(games, at = time => new Date(time * 1000)) {
   const list = [...games].sort((a, b) => a.time - b.time), quick = list.filter(g => !SLOW.test(g.speed));
   if (list.length < 10) return null;
   const score = l => l.length ? l.reduce((a, g) => a + g.res, 0) / l.length : null, group = (l, key) => Object.values(l.reduce((m, g) => { (m[key(g)] ||= []).push(g); return m; }, {}));
-  const when = g => new Date(g.time * 1000), days = group(list, g => when(g).toDateString()), wins = list.filter(g => g.res === 1), length = g => Math.ceil(g.moves.length / 2);
+  const when = g => at(g.time), days = group(list, g => when(g).toDateString()), wins = list.filter(g => g.res === 1), length = g => Math.ceil(g.moves.length / 2);
   const run = res => { let now = 0, best = { n: 0 }; for (const g of list) { now = g.res === res ? now + 1 : 0; if (now > best.n) best = { n: now, end: g }; } return best; };
   const spent = quick.reduce((sum, g) => sum + [0, 1].reduce((a, side) => { const c = (g.clock || []).filter((_, i) => i % 2 === side); return a + (c.length > 1 ? Math.max(0, c[0] - c[c.length - 1] + (g.inc || 0) * (c.length - 1)) : 0); }, 0), 0);
   const main = most(group(quick.filter(g => g.rated && g.elo), g => g.speed), l => l.length), hours = group(quick, g => when(g).getHours()).filter(l => l.length >= Math.max(20, list.length * .04));
@@ -84,7 +88,7 @@ function stats(games) {
 // Trying seven finds something in pure luck too: simulated players without any tilt get past 2.2 standard errors about once in twenty. So below
 // that it is only a slip, and the page says that luck could do it. Below 1 it is nothing. Some people play better after losing.
 // Needs every game, also the very short ones: a loss in five moves is a loss.
-function breaking(games) {
+export function breaking(games) {
   const by = {}, mean = l => l.reduce((a, g) => a + g.res, 0) / l.length;
   for (const g of games) if (g.rated && g.elo && !SLOW.test(g.speed)) (by[g.speed] ||= []).push(g);
   const list = most(Object.values(by), l => l.length)?.sort((a, b) => a.time - b.time);
@@ -106,7 +110,7 @@ function breaking(games) {
 }
 
 // 4. Robberies: five or more points behind for six plies in a row, and still won. A gift is the mirror image.
-function robberies(games) {
+export function robberies(games) {
   const out = { stolen: [], given: [] };
   for (const game of games) {
     if (game.res === .5) continue;
@@ -120,7 +124,7 @@ function robberies(games) {
 
 // 5 and 6. Follows your 16 pieces through one game. Squares are seen from your side, so a1 is always your queenside rook.
 // Returns null if a move cannot be played.
-function follow(moves, s) {
+export function follow(moves, s) {
   const b = startBoard(), who = Array.from(b, (p, q) => p ? q : -1), seen = q => s === 1 ? q : q ^ 56, deaths = [];
   const pieces = Array.from({ length: 16 }, () => ({ moves: 0, captures: 0, alive: 1 }));
   let last;
@@ -137,7 +141,7 @@ function follow(moves, s) {
 }
 
 // The same totals for you and for data/normal.json.
-function tally(games) {
+export function tally(games) {
   const t = { games: 0, deaths: 0, mates: 0, square: Array(64).fill(0), by: Array(7).fill(0), mate: Array(7).fill(0), pieces: Array.from({ length: 16 }, () => ({ moves: 0, still: 0 })) };
   for (const g of games) {
     const f = follow(g.moves, g.s);
@@ -150,8 +154,8 @@ function tally(games) {
   return t;
 }
 
-const STAFF = ['queenside rook', 'queenside knight', 'queenside bishop', 'queen', 'king', 'kingside bishop', 'kingside knight', 'kingside rook', ...[...'abcdefgh'].map(f => f + ' pawn')];
-function graveyard(t, normal) {
+export const STAFF = ['queenside rook', 'queenside knight', 'queenside bishop', 'queen', 'king', 'kingside bishop', 'kingside knight', 'kingside rook', ...[...'abcdefgh'].map(f => f + ' pawn')];
+export function graveyard(t, normal) {
   const usual = normal.deathSquares.map(x => x * t.deaths), heat = t.square.map((n, q) => (n + 10) / (usual[q] + 10)); // + 10 calms down small squares
   const square = most(t.square.map((_, q) => q).filter(q => t.square[q] >= 20), q => heat[q]);
   if (square === null || heat[square] <= 1) return null;
@@ -161,7 +165,7 @@ function graveyard(t, normal) {
   return { square, heat, times: t.square[square] / usual[square], takers, killer: stands(t.by, t.deaths, normal.killedBy), mater: t.mates >= 20 ? stands(t.mate, t.mates, normal.matedBy) : null };
 }
 
-function employee(t, normal) {
+export function employee(t, normal) {
   if (t.games < 20) return null;
   const staff = t.pieces.map((p, i) => {
     const n = normal.pieces[i], moves = p.moves / t.games, still = p.still / t.games;
@@ -173,7 +177,7 @@ function employee(t, normal) {
 }
 
 // 7. Longest think: previous clock - this clock + increment. Not in daily games, not on the first move.
-function longestThink(games) {
+export function longestThink(games) {
   let best = null;
   for (const game of games) {
     if (!game.clock || SLOW.test(game.speed)) continue;
@@ -187,7 +191,7 @@ function longestThink(games) {
 
 // 11. Thinking time: the longest think of each game against its result, for you and for your opponents in the same games.
 // The limit is where the score changes most. Trying every place finds one in pure luck too, so it has to pass 2.9 standard errors (5% by chance).
-function thinking(games) {
+export function thinking(games) {
   const by = {}, mean = l => l.reduce((a, x) => a + x.res, 0) / l.length;
   for (const g of games) if (g.clock && !SLOW.test(g.speed)) (by[g.speed] ||= []).push(g);
   const side = (list, who) => list.map(g => {
@@ -220,13 +224,13 @@ function thinking(games) {
 }
 
 // Was it right? Stockfish speaks in squares ("g1f3"), people in names ("Nf3").
-const square = q => 'abcdefgh'[q & 7] + ((q >> 3) + 1);
-function squares(moves) {
+export const square = q => 'abcdefgh'[q & 7] + ((q >> 3) + 1);
+export function squares(moves) {
   const b = startBoard();
   return moves.map((san, i) => { const m = play(b, san, i % 2 ? -1 : 1); return square(m.from) + square(m.to) + (m.type === 1 && (m.to < 8 || m.to > 55) ? ' pnbrq'[Math.abs(b[m.to])] : ''); });
 }
 
-function nameOf(b, move) {
+export function nameOf(b, move) {
   const at = i => move.charCodeAt(i) - 97 + 8 * (move[i + 1] - 1), from = at(0), to = at(2), piece = b[from], type = Math.abs(piece), s = Math.sign(piece);
   if (type === 6 && Math.abs(from - to) === 2) return to > from ? 'O-O' : 'O-O-O';
   if (type === 1) return ((from ^ to) & 7 ? square(from)[0] + 'x' : '') + square(to) + (move[4] ? '=' + move[4].toUpperCase() : '');
@@ -237,14 +241,14 @@ function nameOf(b, move) {
 }
 
 // Stockfish's last word on each move it looked at, best first, with the winning chances in percent (Lichess's formula).
-function ranking(lines) {
+export function ranking(lines) {
   const last = [];
   for (const l of lines) { const m = / multipv (\d+) score (cp|mate) (-?\d+) .*?pv (\S+)/.exec(l); if (m) last[m[1] - 1] = { move: m[4], win: m[2] === 'mate' ? (m[3] > 0 ? 100 : 0) : 100 / (1 + Math.exp(-.00368208 * m[3])) }; }
   return last;
 }
 
 // `all`: every legal move, ranked quickly. `final`: a deeper look at the top three and yours.
-function verdict(all, final, mine) {
+export function verdict(all, final, mine) {
   const best = final[0], own = final.find(x => x.move === mine), count = all.length, lost = best.win - own.win;
   const place = own === best ? 1 : Math.max(2, all.findIndex(x => x.move === mine) + 1);
   const word = count === 1 ? 'The only move' : place === 1 ? 'The best move' : best.win < 10 ? 'Already lost' : lost < 5 ? 'Right' : lost < 10 ? 'Almost right' : place === count ? 'The worst move' : place > count * 2 / 3 ? 'One of the worst' : 'Wrong';
@@ -252,7 +256,7 @@ function verdict(all, final, mine) {
 }
 
 // 9. Homework: your twin's wins that start the way you play.
-function homework(games, wins) {
+export function homework(games, wins) {
   const known = new Set(games.flatMap(g => { let line = g.s + ''; return g.moves.slice(0, 30).map(m => line += ' ' + bare(m)); }));
   const list = wins.map(w => { let line = w.s + '', plies = 0; for (const m of w.moves) { if (!known.has(line += ' ' + bare(m))) break; plies++; } return { ...w, plies }; });
   const best = list.filter(w => w.plies >= 6).sort((a, b) => b.plies - a.plies).slice(0, 3);
@@ -260,8 +264,8 @@ function homework(games, wins) {
 }
 
 // The end of the page: three things to do better next year, from what the other ideas found. The most useful first.
-const oldness = (decade, year) => Math.max(1, year - decade - 5); // from the middle of the decade
-function resolutions({ year, tilt, odd, t, grave, staff, decade, games, normal }) {
+export const oldness = (decade, year) => Math.max(1, year - decade - 5); // from the middle of the decade
+export function resolutions({ year, tilt, odd, t, grave, staff, decade, games, normal }) {
   const pc = v => Math.round(100 * v) + '%';
   return [
     tilt && (tilt.kind === 'break' || tilt.kind === 'slip') && ['Stop after ' + tilt.n + (tilt.n === 1 ? ' loss' : ' losses in a row'), 'After that you score ' + pc(tilt.over) + ', in your other games ' + pc(tilt.under) + '.'],

@@ -1,7 +1,9 @@
+import { startBoard, play, key } from './core.js';
+
 // ---------- Style: 14 habits measured in every game ----------
 // what a high value means, what a low value means, what is counted, how to print it
-const pct = v => Math.round(v * 100) + '%', fine = v => (v * 100).toFixed(1) + '%', dec = v => v.toFixed(1), dec2 = v => v.toFixed(2), whole = v => String(Math.round(v)), signed = v => (v > 0 ? '+' : '') + v.toFixed(2).replace('-0.00', '0.00');
-const TRAITS = [
+export const pct = v => Math.round(v * 100) + '%', fine = v => (v * 100).toFixed(1) + '%', dec = v => v.toFixed(1), dec2 = v => v.toFixed(2), whole = v => String(Math.round(v)), signed = v => (v > 0 ? '+' : '') + v.toFixed(2).replace('-0.00', '0.00');
+export const TRAITS = [
   ['Grinds out long wins', 'Wins fast', 'moves in an average win', whole],
   ['Captures whenever possible', 'Keeps the tension', 'moves that capture', fine],
   ['Aims at the king', 'Plays away from the king', 'piece moves landing beside the enemy king', fine],
@@ -19,7 +21,7 @@ const TRAITS = [
 ];
 
 // One game from the side of s (1 White, -1 Black); res 1, .5 or 0. null = does not apply.
-function habits(moves, s, res) {
+export function habits(moves, s, res) {
   const total = Math.ceil(moves.length / 2);
   if (total < 10) return null;
   const b = startBoard(), left = { 1: [0, 8, 2, 2, 2, 1], [-1]: [0, 8, 2, 2, 2, 1] };
@@ -66,7 +68,7 @@ function habits(moves, s, res) {
 }
 
 // How far a set of games sits from what is normal for that rating and speed, trait by trait.
-function styleOf(games, D) {
+export function styleOf(games, D) {
   const sum = TRAITS.map(() => [0, 0, 0]); // value, peer value, games
   for (const g of games) {
     const h = habits(g.moves, g.s, g.res);
@@ -80,7 +82,7 @@ function styleOf(games, D) {
   });
 }
 
-function styleTwins(games, D) {
+export function styleTwins(games, D) {
   const you = styleOf(games, D), len = a => Math.hypot(...a);
   const u = you.map(t => Math.max(-2.5, Math.min(2.5, t.z)));
   return {
@@ -90,9 +92,9 @@ function styleTwins(games, D) {
 }
 
 // ---------- Openings: would the legend have played your first 8 moves? ----------
-const DEPTH = 8;
+export const DEPTH = 8;
 
-function openingMoves(moves, s) { // [position, move] for each of your own decisions
+export function openingMoves(moves, s) { // [position, move] for each of your own decisions
   const b = startBoard(), out = [];
   for (let i = 0; i < Math.min(moves.length, 2 * DEPTH); i++) {
     const side = i % 2 ? -1 : 1, san = moves[i].replace(/[+#!?]+$/, '');
@@ -104,7 +106,7 @@ function openingMoves(moves, s) { // [position, move] for each of your own decis
 
 // Overlap of two repertoires, 0 to 1 (Bhattacharyya affinity along your own games).
 // A legend with few games in a position is pulled towards what legends in general play there.
-function openingTwins(games, D) {
+export function openingTwins(games, D) {
   const L = D.legends.length, seen = new Map(), PRIOR = 3;
   const list = games.map(g => ({ s: g.s, path: openingMoves(g.moves, g.s) }));
   for (const g of list) for (const [k, m] of g.path) {
@@ -133,7 +135,7 @@ function openingTwins(games, D) {
 }
 
 // The opening position you and a legend both reach most, after at least three of your own moves if possible.
-function sharedLine(games, D, legend, s) {
+export function sharedLine(games, D, legend, s) {
   const mine = games.filter(g => g.s === s), l = D.legends[legend], spots = new Map();
   for (const g of mine) openingMoves(g.moves, s).forEach(([k, m], j) => {
     const by = D.tree.get(k)?.moves[m]?.by[legend];
@@ -151,7 +153,7 @@ function sharedLine(games, D, legend, s) {
 }
 
 // "e4:A12B3 d4:A40" -> counts per legend; legends are letters A-Z, a-z
-function readTree(raw, L) {
+export function readTree(raw, L) {
   const tree = new Map();
   for (const k in raw) {
     const pos = { total: 0, by: new Float64Array(L), moves: {} };
@@ -166,5 +168,3 @@ function readTree(raw, L) {
   }
   return tree;
 }
-
-if (typeof module !== 'undefined') module.exports = { TRAITS, habits, styleOf, styleTwins, openingMoves, openingTwins, sharedLine, readTree, DEPTH };

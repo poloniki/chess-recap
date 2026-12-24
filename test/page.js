@@ -1,28 +1,24 @@
-// Opens the built page in your Chrome with Chess.com played by a stub (real games of one player, slow answers, some refused). Screenshots go to test/shots.
-// The clock is set to January 2027, when 2026 is still the year to recap.
-//   node test/page.js Tal
-const fs = require('fs'), path = require('path'), { chromium } = require('playwright-core'), { json } = require('../scripts/build.js');
-const who = process.argv[2] || 'Tal', shots = path.join(__dirname, 'shots'), player = json('legends.json').find(p => p.id === who);
-const sample = p => p.games.filter((_, i) => i % Math.ceil(p.games.length / 500) === 0), games = sample(player), CORS = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+// Starts the built site and opens it in your Chrome, with Chess.com played by a stub (test/stub.js): slow answers, some refused. Screenshots go to test/shots.
+// The browser's clock is set to January 2027, when 2026 is still the year to recap.
+//   npm run build && node test/page.js Tal
+const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), { chromium } = require('playwright-core');
+process.env.WHO = process.argv[2] || 'Tal';
+const { answer } = require('./stub.js'), shots = path.join(__dirname, 'shots'), CORS = { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, SITE = 'http://localhost:3123';
 
-const asChessCom = name => (g, i) => {
-  const me = { username: name, rating: 2000 + i % 40, result: g.res === 1 ? 'win' : g.res ? 'agreed' : 'resigned' }, other = { username: 'Rival' + i % 50, rating: 2000, result: g.res === 0 ? 'win' : g.res === 1 ? 'resigned' : 'agreed' };
-  const left = [600, 600], clock = j => { // one long think around move 11, longer in the games this player lost
-    left[j % 2] = Math.max(1, left[j % 2] - (j >> 1 !== 10 ? 1 + j % 3 : (j % 2 ? -1 : 1) === g.s ? 10 + i % 40 + (g.res === 0 ? 25 : 0) : 10 + i % 53));
-    return '0:' + String(left[j % 2] / 60 | 0).padStart(2, '0') + ':' + String(left[j % 2] % 60).padStart(2, '0');
-  };
-  const pgn = '[Event "Live Chess"]\n[Site "Chess.com"]\n\n' + g.moves.map((m, j) => (j / 2 | 0) + 1 + (j % 2 ? '... ' : '. ') + m + ' {[%clk ' + clock(j) + ']}').join(' ') + ' 1-0\n';
-  return { rules: 'chess', time_class: 'rapid', time_control: '600', end_time: Date.UTC(2026, i % 12, 1 + i / 60, 12) / 1000 + (i / 12 | 0) % 5 * 600, // sittings of five games
-    rated: true, url: 'https://www.chess.com/game/live/' + i, pgn, white: g.s === 1 ? me : other, black: g.s === 1 ? other : me };
-};
+const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', '3123'], { cwd: path.join(__dirname, '..'), env: { ...process.env, STUB: '1', NODE_OPTIONS: '--require ' + path.join(__dirname, 'stub.js') }, stdio: ['ignore', 'pipe', 'pipe'] });
+const log = [];
+for (const out of [server.stdout, server.stderr]) out.on('data', x => log.push(String(x)));
+process.on('exit', () => server.kill());
 
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
+  for (let i = 0; !await fetch(SITE).then(r => r.ok, () => false); i++) { if (i > 50) throw Error('the site did not start: ' + log.join('')); await new Promise(go => setTimeout(go, 200)); }
   const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
   await Promise.all([['desktop', 1280, 860], ['phone', 360, 800]].map(async ([name, width, height]) => {
     const context = await browser.newContext({ viewport: { width, height }, ...(name === 'phone' ? { isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { permissions: ['clipboard-read', 'clipboard-write'] }) }), page = await context.newPage(), errors = [];
-    await page.addInitScript(phone => { if (phone) { window.sent = []; navigator.canShare = () => true; navigator.share = async x => { window.sent.push(x); }; } }, name === 'phone'); // stands in for the phone's share menu
-    let calls = 0, told = 0;
+    await page.addInitScript(phone => { if (phone) { window.sent = []; navigator.canShare = () => true; navigator.share = async x => { window.sent.push(x); }; } window.AudioContext = class extends AudioContext { constructor() { super(); window.ear = this; } }; }, name === 'phone'); // stands in for the phone's share menu
+    let calls = 0, told = 0, asked = 0;
+    page.on('request', r => { asked += r.url().includes('/api/recap/'); });
     page.on('pageerror', e => errors.push(String(e)));
     await page.route(/api\.chess\.com/, async r => {
       const url = r.request().url();
@@ -30,11 +26,10 @@ const asChessCom = name => (g, i) => {
       if (url.includes('busy') && !told++) return r.fulfill({ status: 429, headers: { ...CORS, 'retry-after': '3', 'access-control-expose-headers': 'retry-after' }, body: '{}' });
       if (url.includes('blocked') || ++calls % 5 === 0) return r.abort(); // Chess.com really does drop some answers
       await new Promise(go => setTimeout(go, 150));
-      if (url.endsWith('/archives')) return r.fulfill({ headers: CORS, body: JSON.stringify({ archives: Array.from({ length: 12 }, (_, m) => url.replace('archives', '2026/' + String(m + 1).padStart(2, '0'))) }) });
-      return r.fulfill({ headers: CORS, body: JSON.stringify({ games: games.map(asChessCom('TestUser')).filter((_, i) => i % 12 === url.slice(-2) - 1) }) });
+      return r.fulfill({ headers: CORS, body: JSON.stringify(answer(url)) });
     });
     await page.clock.setFixedTime(new Date(2027, 0, 5));
-    await page.goto('file://' + path.join(__dirname, '../dist/chess-twin.html'));
+    await page.goto(SITE);
     if (!/Your 2026 in chess/i.test(await page.innerText('h1'))) throw Error('wrong year: ' + await page.innerText('h1'));
     await page.screenshot({ path: path.join(shots, name + '-1-start.png') });
     // The nickname is the biggest thing to act on, and the cursor is already in it. Lichess can be picked with a click on its name.
@@ -42,12 +37,15 @@ const asChessCom = name => (g, i) => {
     if (box.height < 80 || box.width < 300 || await page.evaluate('document.activeElement.id') !== 'user') throw Error('the nickname is easy to miss: ' + JSON.stringify(box));
     await page.check('[value=Lichess]', { timeout: 3000 }); if (await page.evaluate("document.getElementById('form').elements.site.value") !== 'Lichess') throw Error('Lichess cannot be picked');
     await page.check('[value="Chess.com"]', { timeout: 3000 });
-    await page.fill('#user', 'TestUser'); await page.click('#go');
+    const user = 'Test' + name, home = SITE + '/chesscom/' + user, sections = () => page.evaluate(() => { const copy = document.body.cloneNode(true); copy.querySelectorAll('.think .ending,.under,.share,script,style,#lights,.snow,form,footer').forEach(x => x.remove()); return copy.textContent; });
+    await page.fill('#user', user); await page.click('#go');
     await page.waitForTimeout(1200);
     if (!await page.isVisible('#bar')) throw Error('no loading state');
     await page.screenshot({ path: path.join(shots, name + '-2-loading.png') });
     await page.waitForSelector('.boards');
     await page.screenshot({ path: path.join(shots, name + '-3-result.png'), fullPage: true });
+    if (page.url() !== home || calls) throw Error('the server did not do it: ' + page.url() + ', ' + calls + ' requests by the browser');
+    const first = await sections();
     const found = await page.locator('#more > *').count();
     if (found !== 12) throw Error('expected 11 ideas and the last panel, got ' + found + ': ' + (await page.locator('#more > * .first').allInnerTexts()).join(' / '));
     console.log(name + ': ' + (await page.locator('#more .panel').evaluateAll(all => all.map(x => x.querySelector('h2').innerText + ': ' + x.querySelector('h3').innerText))).join(' / '));
@@ -56,7 +54,7 @@ const asChessCom = name => (g, i) => {
     for (const i of [0, 1]) {
       const box = page.locator('.replay').nth(i), said = () => box.locator('.under p').innerText(), at = async () => +/move (\d+)/i.exec(await said())[1];
       await box.locator('.stage').scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
-      const a = [await said(), await box.locator('button').innerText()], before = await at(); await page.waitForTimeout(1500); const after = await at(), sound = await page.evaluate('ear?.state');
+      const a = [await said(), await box.locator('button').innerText()], before = await at(); await page.waitForTimeout(1500); const after = await at(), sound = await page.evaluate('window.ear?.state');
       if (!/stop/i.test(a[1]) || before === after || sound !== 'running') throw Error('the game does not play: ' + a + ', move ' + before + ' and ' + after + ', sound ' + sound);
       await page.screenshot({ path: path.join(shots, name + '-replay-' + (i + 1) + '.png') });
       await box.locator('button').click();
@@ -86,13 +84,25 @@ const asChessCom = name => (g, i) => {
         return [window.sent ? window.sent[i].text : decodeURIComponent(row.querySelector('a').href.split('text=')[1]), row.innerText, [...new Uint8Array(await file.arrayBuffer())]];
       }, i);
       if (name === 'desktop' && !/copied/.test(said)) throw Error('picture not copied: ' + said);
-      if (!/^(I|My|In|If|This year I|\S+ gave me) .*[.?] My 2026 in chess\.$/.test(text) || /undefined|NaN|\byou\b.*\byour\b/.test(text)) throw Error('odd text: ' + text);
+      if (!/^(I|My|In|If|This year I|\S+ gave me) .*[.?] My 2026 in chess: \S+$/.test(text) || !text.endsWith(': ' + home) || /undefined|NaN|\byou\b.*\byour\b/.test(text)) throw Error('odd text: ' + text);
       fs.writeFileSync(path.join(shots, name + '-share-' + String(i + 1).padStart(2, '0') + '.png'), Buffer.from(bytes));
       posts.push(text);
     }
     if (name === 'desktop') console.log(posts.join('\n'), '\nclipboard:', await page.evaluate(async () => (await navigator.clipboard.read())[0].types.join()));
     const wide = await page.evaluate('document.documentElement.scrollWidth - innerWidth');
     console.log(name + ': ' + await page.innerText('#status') + ' Twins: ' + (await page.locator('main h3').allInnerTexts()).join(' and '));
+    // Everybody after that gets the saved recap with the page itself, headline, link preview and all.
+    const before = asked, html = await (await fetch(home)).text(), twin = await page.locator('#openings h3').innerText();
+    await page.goto(home); await page.waitForSelector('#more .panel');
+    if (asked !== before || await sections() !== first) throw Error('the saved recap is not the same, or was made again');
+    if (!html.toLowerCase().includes('>' + twin.toLowerCase() + '</h3>') || !html.includes('content="' + user + '\u2019s 2026 in chess"') || !/og:description" content="Openings like /.test(html)) throw Error('the page comes without its results');
+    const card = await fetch(/og:image" content="([^"]+)/.exec(html)[1].replace(/^https?:\/\/[^/]+/, SITE).replaceAll('&amp;', '&')); fs.writeFileSync(path.join(shots, name + '-link.png'), Buffer.from(await card.arrayBuffer()));
+    if (!card.ok) throw Error('no picture for links: ' + card.status);
+    // When the server may not ask, the browser does it all itself and finds the same.
+    const own = 'Alone' + name; await page.fill('#user', own); await page.click('#go'); await page.waitForFunction("!document.getElementById('go').disabled", null, { timeout: 60000 });
+    if (!calls || (await sections()).replaceAll(own, user) !== first) throw Error('the browser found something else than the server, with ' + calls + ' requests');
+    if (/found":\{/.test(await (await fetch(SITE + '/chesscom/' + own)).text())) throw Error('a result nobody checked was saved');
+    console.log(name + ': saved page and browser on its own say the same as the server');
     // The same nickname again: nothing is fetched within ten minutes, and an hour later only what can have changed.
     const again = async () => { const before = calls; await page.click('#go'); await page.waitForFunction("!document.getElementById('go').disabled && document.querySelectorAll('#more .panel').length === 12"); return calls - before; }, soon = await again();
     await page.clock.setFixedTime(new Date(2027, 0, 5, 1));
@@ -106,7 +116,8 @@ const asChessCom = name => (g, i) => {
     await page.waitForFunction("!document.getElementById('go').disabled", null, { timeout: 60000 });
     console.log(name + ': ' + wait.replace(/\s+/g, ' ') + ' > ' + await page.innerText('#status'));
     if (/too many/i.test(await page.innerText('#openings'))) throw Error('it did not go on after the break');
-    await page.reload();
+    await page.goBack(); await page.waitForFunction(own => document.getElementById('user')?.value === own, own); // the back button leads to the one before
+    await page.goto(SITE);
     for (const user of ['blocked', 'nobody']) { // in this order: once a site has answered, no answer means a longer wait
       await page.fill('#user', user); await page.click('#go'); await page.waitForFunction("!document.getElementById('go').disabled", null, { timeout: 60000 });
       console.log('  ' + user + ': ' + await page.innerText('#status'));
@@ -114,4 +125,5 @@ const asChessCom = name => (g, i) => {
     if (errors.length || wide > 0) throw Error(errors.join('\n') || 'page is ' + wide + 'px too wide');
   }));
   await browser.close();
-})().catch(e => { console.error(e); process.exit(1); });
+  process.exit(0);
+})().catch(e => { console.error(e, log.join('').slice(-1500)); process.exit(1); });

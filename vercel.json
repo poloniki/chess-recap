@@ -1,8 +1,1 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "installCommand": "",
-  "buildCommand": "",
-  "outputDirectory": "dist",
-  "rewrites": [{ "source": "/", "destination": "/chess-twin.html" }]
-}
+{ "$schema": "https://openapi.vercel.sh/vercel.json", "framework": "nextjs" }

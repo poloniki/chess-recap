@@ -1,4 +1,4 @@
-// data/*.json + src/* -> dist/chess-twin.html, one file with everything inside.
+// data/*.json -> public/legends.bin, all the page knows about the 48 (gzipped JSON, see unpack() in src/ideas.js).
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), { LEGENDS, TODAY, WHO } = require('./players.js'), E = require('./load.js'), { data, year } = require('./read.js');
 const MIN = 12; // keep positions that the 48 reached at least this often
 const round = (x, d = 3) => +x.toFixed(d), json = f => JSON.parse(fs.readFileSync(data(f)));
@@ -95,12 +95,9 @@ function pack(players, era) {
 module.exports = { pack, decades, who, json };
 
 if (require.main === module) {
-  const players = json('legends.json'), file = f => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8'), code = f => file(f).replace(/^if \(typeof module.*$/gm, '').trim();
-  const D = zlib.gzipSync(JSON.stringify({ ...pack(players, json('era.json')), ...json('online.json'), ...extras(players), normal: json('normal.json') }), { level: 9 }).toString('base64');
+  const players = json('legends.json');
+  fs.writeFileSync(path.join(__dirname, '../public/legends.bin'), zlib.gzipSync(JSON.stringify({ ...pack(players, json('era.json')), ...json('online.json'), ...extras(players), normal: json('normal.json') }), { level: 9 }));
   const games = new Set(players.flatMap(p => p.games.map(g => g.date + g.moves.join()))).size; // a game between two of them counts once
-  const build = require('crypto').createHash('sha1').update(['page.html', 'core.js', 'engine.js', 'ideas.js'].map(file).join()).digest('hex').slice(0, 10);
-  const page = Object.entries({ __BUILD__: build, __SITE__: require('../package.json').homepage || '', __PIECES__: file('pieces.b64'), __MEN__: file('pieces.css'), __COUNT__: games.toLocaleString('en'), __CORE__: code('core.js'), __ENGINE__: code('engine.js'), __IDEAS__: code('ideas.js'), __PANELS__: code('panels.js'), __DATA__: D }).reduce((html, [k, v]) => html.replace(k, () => v), file('page.html'));
-  fs.mkdirSync(path.join(__dirname, '../dist'), { recursive: true });
-  fs.writeFileSync(path.join(__dirname, '../dist/chess-twin.html'), page);
-  console.log(games + ' games, page ' + (page.length >> 10) + ' KB');
+  fs.writeFileSync(data('count.json'), games + '\n');
+  console.log(games + ' games');
 }

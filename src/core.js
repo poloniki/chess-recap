@@ -1,17 +1,17 @@
 // Shared by the build step (legends) and the page (you), so both sides are measured the same way.
 // Pieces: P1 N2 B3 R4 Q5 K6, black negative. Square = file + 8 * rank.
-const PIECES = 'PNBRQK', VALUE = [0, 1, 3, 3, 5, 9, 0];
-const DIAG = [[1, 1], [1, -1], [-1, -1], [-1, 1]], LINE = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-const DIRS = { 2: [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]], 3: DIAG, 4: LINE, 5: [...DIAG, ...LINE], 6: [...DIAG, ...LINE] };
+export const PIECES = 'PNBRQK', VALUE = [0, 1, 3, 3, 5, 9, 0];
+export const DIAG = [[1, 1], [1, -1], [-1, -1], [-1, 1]], LINE = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+export const DIRS = { 2: [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]], 3: DIAG, 4: LINE, 5: [...DIAG, ...LINE], 6: [...DIAG, ...LINE] };
 
-function startBoard() {
+export function startBoard() {
   const b = new Int8Array(64);
   [4, 2, 3, 5, 6, 3, 2, 4].forEach((p, f) => { b[f] = p; b[8 + f] = 1; b[48 + f] = -1; b[56 + f] = -p; });
   return b;
 }
 
 // Squares holding `piece` that can reach `to`.
-function origins(b, to, piece) {
+export function origins(b, to, piece) {
   const type = Math.abs(piece), out = [];
   for (const [df, dr] of DIRS[type]) {
     let f = (to & 7) + df, r = (to >> 3) + dr;
@@ -25,14 +25,14 @@ function origins(b, to, piece) {
   return out;
 }
 
-function attacked(b, sq, by) {
+export function attacked(b, sq, by) {
   for (let t = 2; t <= 6; t++) if (origins(b, sq, t * by).length) return true;
   const r = (sq >> 3) - by, f = sq & 7;
   return r >= 0 && r < 8 && ((f > 0 && b[r * 8 + f - 1] === by) || (f < 7 && b[r * 8 + f + 1] === by));
 }
 
 // Plays a SAN move on the board. Returns what happened, or null if it does not fit.
-function play(b, san, s) {
+export function play(b, san, s) {
   const check = /[+#]/.test(san);
   san = san.replace(/[+#!?]+$/, '');
   if (san[0] === 'O' || san[0] === '0') {
@@ -70,13 +70,13 @@ function play(b, san, s) {
 }
 
 // Short key for a position, so transpositions count as the same opening.
-function key(b, s) {
+export function key(b, s) {
   let h1 = s === 1 ? 7 : 11, h2 = 5381;
   for (let i = 0; i < 64; i++) { h1 = Math.imul(h1 ^ (b[i] + 7), 16777619) >>> 0; h2 = (Math.imul(h2, 33) + b[i] + i) >>> 0; }
   return (h1 * 16 + (h2 & 15)).toString(36);
 }
 
-function parsePgn(text) {
+export function parsePgn(text) {
   const games = [];
   for (const chunk of text.split(/(?=\[Event )/)) {
     const tag = {};
@@ -87,10 +87,8 @@ function parsePgn(text) {
   return games;
 }
 
-function sanList(body) {
+export function sanList(body) {
   body = body.replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
   while (/\([^()]*\)/.test(body)) body = body.replace(/\([^()]*\)/g, ' ');
   return body.replace(/\$\d+/g, ' ').replace(/\d+\.+/g, ' ').split(/\s+/).filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
 }
-
-if (typeof module !== 'undefined') module.exports = { startBoard, origins, attacked, play, key, parsePgn, sanList, VALUE };

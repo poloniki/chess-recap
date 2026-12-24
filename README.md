@@ -13,7 +13,9 @@ Every section can be shared as a picture.
 
 ## How it works
 
-One HTML file, no framework and no server. Your browser asks the public API of Chess.com or Lichess for your games, one request at a time, and keeps them, so asking again fetches only what is new. Nothing about you is sent anywhere else.
+A small Next.js site. Every player has an address, like `/lichess/somebody` or `/chesscom/somebody`. On the first visit the server reads the public games of the year, one request at a time, works out the recap and keeps it for 30 days. Everybody after that gets it at once. When the server is told to slow down, your browser does the same work itself, with its own limit.
+
+The server keeps only the finished recap, not your games.
 
 The 48 were measured on 80,000 real games. The same code measures them and you: openings by how much the first 8 moves overlap, style by 14 habits compared with players of the same rating or the same era.
 
@@ -26,12 +28,13 @@ If the page says "Too many requests", your limit was reached. If you work there 
 ```
 npm install
 npm run data     # once: fetches about 200 MB of games
-npm run build    # -> dist/chess-twin.html
+npm run build
+npm start        # -> http://localhost:3000
 npm test
 npm run page     # tests the page in your Chrome
 ```
 
-Needs Node 18+ and git, and Google Chrome for `npm run page`.
+Needs Node 22.12+ and git, and Google Chrome for `npm run page`.
 
 ## Thanks
 
