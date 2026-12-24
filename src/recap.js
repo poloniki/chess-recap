@@ -38,7 +38,7 @@ function style(games, D) {
   }) };
 }
 
-const numbers = s => s && { ...s, rating: s.rating && { ...s.rating, peak: slim(s.rating.peak) }, scalp: slim(s.scalp), winning: { n: s.winning.n, end: slim(s.winning.end) }, losing: { n: s.losing.n, end: slim(s.losing.end) },
+const numbers = s => s && { ...s, rating: s.rating && { ...s.rating, peak: slim(s.rating.peak) }, scalp: slim(s.scalp),
   busiest: { n: s.busiest.length, day: slim(s.busiest[0]) }, pause: s.pause && { days: s.pause.days, from: slim(s.pause.from) }, longest: slim(s.longest) };
 
 const footsteps = (f, D) => f && { game: slim(f.game), plies: f.plies, stars: [f.row.w, f.row.b].map(i => person(D.legends[i])), row: { res: f.row.res, year: f.row.year, moves: f.row.moves } };

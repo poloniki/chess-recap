@@ -68,19 +68,16 @@ export function stats(games, at = time => new Date(time * 1000)) {
   if (list.length < 10) return null;
   const score = l => l.length ? l.reduce((a, g) => a + g.res, 0) / l.length : null, group = (l, key) => Object.values(l.reduce((m, g) => { (m[key(g)] ||= []).push(g); return m; }, {}));
   const when = g => at(g.time), days = group(list, g => when(g).toDateString()), wins = list.filter(g => g.res === 1), length = g => Math.ceil(g.moves.length / 2);
-  const run = res => { let now = 0, best = { n: 0 }; for (const g of list) { now = g.res === res ? now + 1 : 0; if (now > best.n) best = { n: now, end: g }; } return best; };
   const spent = quick.reduce((sum, g) => sum + [0, 1].reduce((a, side) => { const c = (g.clock || []).filter((_, i) => i % 2 === side); return a + (c.length > 1 ? Math.max(0, c[0] - c[c.length - 1] + (g.inc || 0) * (c.length - 1)) : 0); }, 0), 0);
   const main = most(group(quick.filter(g => g.rated && g.elo), g => g.speed), l => l.length), hours = group(quick, g => when(g).getHours()).filter(l => l.length >= Math.max(20, list.length * .04));
-  const slot = l => ({ hour: when(l[0]).getHours(), score: score(l) }), by = how => wins.length ? wins.filter(g => g.how === how).length / wins.length : 0;
+  const slot = l => ({ hour: when(l[0]).getHours(), score: score(l) });
   const midnight = g => new Date(when(g).getFullYear(), when(g).getMonth(), when(g).getDate()), pauses = days.slice(1).map((l, i) => ({ from: days[i][0], days: Math.round((midnight(l[0]) - midnight(days[i][0])) / 864e5) - 1 }));
   return {
     games: list.length, days: days.length, calendar: days.map(l => ({ month: when(l[0]).getMonth(), day: when(l[0]).getDate(), games: l.length })), clock: Array.from({ length: 24 }, (_, h) => quick.filter(g => when(g).getHours() === h).length), pause: most(pauses, x => x.days), hours: spent / 3600, score: score(list), won: wins.length, lost: list.filter(g => g.res === 0).length,
-    white: score(list.filter(g => g.s === 1)), black: score(list.filter(g => g.s === -1)),
     rating: main && { speed: main[0].speed, from: main[0].elo, to: main[main.length - 1].elo, peak: most(main, g => g.elo) },
-    scalp: most(wins.filter(g => g.rated && g.vsRating), g => g.vsRating), winning: run(1), losing: run(0), busiest: most(days, l => l.length),
+    scalp: most(wins.filter(g => g.rated && g.vsRating), g => g.vsRating), busiest: most(days, l => l.length),
     best: hours.length > 1 ? slot(most(hours, score)) : null, worst: hours.length > 1 ? slot(most(hours, l => -score(l))) : null,
     longest: most(list, length), length: list.reduce((a, g) => a + length(g), 0) / list.length,
-    ways: wins.length ? [['by checkmate', by('by checkmate')], ['on time', by('on time')], ['by resignation', by('by resignation')]].sort((a, b) => b[1] - a[1]) : null,
   };
 }
 

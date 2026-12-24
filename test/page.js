@@ -50,6 +50,8 @@ process.on('exit', () => server.kill());
     if (found !== 12) throw Error('expected 11 ideas and the last panel, got ' + found + ': ' + (await page.locator('#more > * .first').allInnerTexts()).join(' / '));
     console.log(name + ': ' + (await page.locator('#more .panel').evaluateAll(all => all.map(x => x.querySelector('h2').innerText + ': ' + x.querySelector('h3').innerText))).join(' / '));
     if (await page.locator('.staff b').count() !== 21) throw Error('a piece has no number'); // 5 that take, 16 that work
+    // Taken out on request: how you win, White and Black, streaks.
+    const tiles = await page.locator('.numbers > div > span').allInnerTexts(); if (tiles.length < 5 || tiles.some(t => /^wins |^with white|in a row/i.test(t))) throw Error('wrong numbers: ' + tiles);
     {
       // The famous game plays itself once its board is on screen, and stops on request.
       const film = page.locator('.replay').nth(0), said = box => box.locator('.under p').innerText(), at = async box => +/move (\d+)/i.exec(await said(box))[1];

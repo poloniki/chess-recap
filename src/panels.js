@@ -240,7 +240,7 @@ function statsPanel(s, year) {
   if (!s) return null;
   const clock = h => String(h).padStart(2, '0') + ':00', hours = Math.round(s.hours), r = s.rating, drawn = s.games - s.won - s.lost, busy = s.busiest.n;
   const tile = (what, number, ...why) => el('div', '', el('span', '', what), el('strong', '', number), el('p', '', ...why));
-  const films = Math.round(hours / 6.5), fullest = Math.max(...s.calendar.map(x => x.games)), top = Math.max(...s.clock), peakGap = r && r.peak.elo - r.to, change = r && r.to - r.from, [way, share] = s.ways?.[0] || [];
+  const films = Math.round(hours / 6.5), fullest = Math.max(...s.calendar.map(x => x.games)), top = Math.max(...s.clock), peakGap = r && r.peak.elo - r.to, change = r && r.to - r.from;
   const days = el('div', 'year-days', ...Array.from({ length: 12 }, (_, m) => el('div', '', el('span', '', new Date(year, m).toLocaleString('en', { month: 'short' })), ...Array.from({ length: new Date(year, m + 1, 0).getDate() }, (_, d) => {
     const n = s.calendar.find(x => x.month === m && x.day === d + 1)?.games || 0, cell = el('i');
     if (n) cell.style.background = 'color-mix(in srgb, var(--red) ' + Math.round(30 + 70 * n / fullest) + '%, var(--paper))';
@@ -266,14 +266,10 @@ function statsPanel(s, year) {
     el('div', 'wide', el('span', '', 'You scored'), el('strong', '', pct(s.score)), results, el('p', '', num(s.won) + ' won, ' + num(drawn) + ' drawn, ' + num(s.lost) + ' lost. ' + (s.won > s.lost ? 'Somebody had to win them.' : s.won < s.lost ? 'You are a generous person.' : 'Perfectly balanced.'))),
     r ? tile('Your ' + r.speed + ' rating', plus(change), 'From ' + num(r.from) + ' to ' + num(r.to) + '. ' + (Math.abs(change) < 15 ? 'A year of running on the spot.' : change > 0 ? 'It is working.' : 'An expensive hobby.')) : '',
     r ? tile('Your peak', num(r.peak.elo), date(r.peak) + '. ' + (peakGap > 50 ? 'You should have stopped that evening.' : 'And you are still close to it.')) : '',
-    s.winning.n > 1 ? tile('Wins in a row', num(s.winning.n), 'Up to ' + date(s.winning.end) + '. You felt unbeatable.') : '',
-    s.losing.n > 1 ? tile('Losses in a row', num(s.losing.n), 'Up to ' + date(s.losing.end) + '. \u201cLast one\u201d, you said, every time.') : '',
     tile('Games in one day', num(busy), date(s.busiest.day) + '. ' + (busy >= 30 ? 'Did you eat?' : busy >= 10 ? 'Just one more, right?' : 'Very reasonable.')),
     s.pause ? tile('Longest break', many(s.pause.days, 'day'), s.pause.days < 3 ? 'You never really stopped.' : 'From ' + date(s.pause.from) + '. ' + (s.pause.days >= 14 ? 'You quit chess. It did not last.' : 'A holiday, or a bad loss?')) : '',
     s.scalp ? tile('Best player you beat', num(s.scalp.vsRating), s.scalp.vs + ', ' + date(s.scalp) + '. Frame it. ', link(s.scalp.url, 'The game')) : '',
-    tile('Longest game', many(Math.ceil(s.longest.moves.length / 2), 'move'), (s.longest.res === 1 ? 'And you won it. ' : s.longest.res ? 'For a draw. ' : 'And then you lost it. '), link(s.longest.url, 'The game')),
-    share ? tile('Wins ' + way, pct(share), { 'by checkmate': 'You like to finish the job.', 'on time': 'Your best piece is the clock.', 'by resignation': 'They saw it coming.' }[way]) : '',
-    s.white === null || s.black === null ? '' : tile('With White', pct(s.white), 'With Black ' + pct(s.black) + '. ' + (s.white - s.black > .04 ? 'Ask for White more often.' : s.black - s.white > .04 ? 'You like to let others start.' : 'You do not care who starts.'))));
+    tile('Longest game', many(Math.ceil(s.longest.moves.length / 2), 'move'), (s.longest.res === 1 ? 'And you won it. ' : s.longest.res ? 'For a draw. ' : 'And then you lost it. '), link(s.longest.url, 'The game'))));
 }
 function breakingPanel(b) {
   if (!b) return null;

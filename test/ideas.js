@@ -19,7 +19,7 @@ assert.equal(E.breaking(tilting(3, .1).map(g => ({ ...g, rated: false }))), null
 // The year in numbers: 9 wins, then a loss to end the run. Each side starts at 300 seconds and has 240 left after ten moves with 2 seconds added.
 const plain = (i, res) => ({ ...rated(1500 + (res ? 10 * i : 0), res, i * 24 * hour), s: i % 2 ? -1 : 1, inc: 2, moves: Array(20).fill('a3'), clock: Array.from({ length: 20 }, (_, j) => 300 - 60 * (j >> 1) / 9), vs: 'x' + i, vsRating: 1400 + i, url: '', how: 'by checkmate' });
 const y = E.stats([...Array.from({ length: 9 }, (_, i) => plain(i, 1)), plain(9, 0)]);
-assert.deepEqual([y.games, y.days, y.won, y.lost, y.winning.n, y.scalp.vs, y.rating.peak.elo, y.rating.to, y.length, y.ways[0][0], y.ways[0][1], y.pause.days, y.calendar.length], [10, 10, 9, 1, 9, 'x8', 1580, 1500, 10, 'by checkmate', 1, 0, 10]);
+assert.deepEqual([y.games, y.days, y.won, y.lost, y.scalp.vs, y.rating.peak.elo, y.rating.to, y.length, y.pause.days, y.calendar.length], [10, 10, 9, 1, 'x8', 1580, 1500, 10, 0, 10]);
 assert.equal(E.stats([plain(0, 1), ...Array.from({ length: 9 }, (_, i) => plain(i + 6, 1))]).pause.days, 5); // five days without a game
 assert.equal(Math.round(y.hours * 3600), 10 * 2 * (60 + 18)); assert.equal(E.stats([plain(1, 1)]), null);
 
