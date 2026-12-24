@@ -50,16 +50,27 @@ process.on('exit', () => server.kill());
     if (found !== 12) throw Error('expected 11 ideas and the last panel, got ' + found + ': ' + (await page.locator('#more > * .first').allInnerTexts()).join(' / '));
     console.log(name + ': ' + (await page.locator('#more .panel').evaluateAll(all => all.map(x => x.querySelector('h2').innerText + ': ' + x.querySelector('h3').innerText))).join(' / '));
     if (await page.locator('.staff b').count() !== 21) throw Error('a piece has no number'); // 5 that take, 16 that work
-    // The famous game and the robberies play themselves once their board is on screen, one at a time, and stop on request.
-    for (const i of [0, 1]) {
-      const box = page.locator('.replay').nth(i), said = () => box.locator('.under p').innerText(), at = async () => +/move (\d+)/i.exec(await said())[1];
-      await box.locator('.stage').scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
-      const a = [await said(), await box.locator('button').innerText()], before = await at(); await page.waitForTimeout(1500); const after = await at(), sound = await page.evaluate('window.ear?.state');
+    {
+      // The famous game plays itself once its board is on screen, and stops on request.
+      const film = page.locator('.replay').nth(0), said = box => box.locator('.under p').innerText(), at = async box => +/move (\d+)/i.exec(await said(box))[1];
+      await film.locator('.stage').scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+      const a = [await said(film), await film.locator('button').innerText()], before = await at(film); await page.waitForTimeout(1500); const after = await at(film), sound = await page.evaluate('window.ear?.state');
       if (!/stop/i.test(a[1]) || before === after || sound !== 'running') throw Error('the game does not play: ' + a + ', move ' + before + ' and ' + after + ', sound ' + sound);
-      await page.screenshot({ path: path.join(shots, name + '-replay-' + (i + 1) + '.png') });
-      await box.locator('button').click();
-      if (!/play again/i.test(await box.locator('button').innerText())) throw Error('the game does not stop');
-      console.log(name + ': replay ' + (i + 1) + ', ' + a[0] + ' > move ' + after + ' > ' + await said());
+      await page.screenshot({ path: path.join(shots, name + '-replay-1.png') });
+      await film.locator('button').click();
+      if (!/play again/i.test(await film.locator('button').innerText())) throw Error('the game does not stop');
+      // The stolen games stand still until you use the arrows: one move a click, more when held, the keys too.
+      const heist = page.locator('.replay').nth(1), back = heist.getByLabel('One move back'), on = heist.getByLabel('One move on'), position = () => heist.locator('.board').getAttribute('aria-label'), plies = async () => (await position()).split(' ').slice(3).length;
+      await heist.locator('.steps').scrollIntoViewIfNeeded(); const start = await plies(), opening = await said(heist); await page.waitForTimeout(1500);
+      if (await plies() !== start) throw Error('the stolen game plays by itself');
+      await page.screenshot({ path: path.join(shots, name + '-replay-2.png') });
+      await on.click(); await on.click(); await back.click(); const clicked = await plies() - start; await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); const keyed = await plies() - start;
+      await back.hover(); await page.mouse.down(); await page.waitForTimeout(1100); await page.mouse.up(); const held = await plies() - start; await page.waitForTimeout(400);
+      if (clicked !== 1 || keyed !== -1 || held > -4 || await plies() - start !== held) throw Error('the arrows are wrong: ' + [clicked, keyed, held, await plies() - start]);
+      await page.evaluate(() => { const b = document.querySelector('.steps button'); for (let i = 0; i < 400; i++) b.click(); });
+      if (await plies() || await back.getAttribute('aria-disabled') !== 'true') throw Error('it does not stop at the first move');
+      await heist.getByText('Next game').click(); const second = await said(heist); if (!/^2 of /.test(second)) throw Error('no next game: ' + second);
+      console.log(name + ': ' + opening + ' > ' + clicked + ', ' + keyed + ', ' + held + ' > ' + second);
     }
 
     const letters = await page.locator('.board .files').evaluateAll(all => [...new Set(all.map(x => x.textContent))].sort().join());

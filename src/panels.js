@@ -35,7 +35,7 @@ export const styles = () => looks ||= (async () => {
 // The browser lays the section out once more in a hidden frame as wide as a phone, and that becomes the picture. 4:5 or taller.
 async function picture(box) {
   const frame = el('iframe', 'studio'), home = box.parentNode.cloneNode(false), copy = box.cloneNode(true), spacer = el('i');
-  copy.querySelectorAll('.share,.under,a').forEach(x => x.remove());
+  copy.querySelectorAll('.share,.under,.steps,a').forEach(x => x.remove());
   spacer.hidden = true;
   home.append(...([...box.parentNode.children].indexOf(box) % 2 ? [spacer] : []), copy); // white and black panels take turns, so keep its place
   frame.srcdoc = '<!DOCTYPE html>';
@@ -132,6 +132,44 @@ function replay(reel, still, caption) {
   };
   go.onclick = () => { listen(); if (on) { seen = true; box.halt(); } else start(); };
   new IntersectionObserver(all => { const here = all[all.length - 1].isIntersecting; if (here && !on && !seen) start(); else if (!here && on) box.halt(); }, { threshold: .6 }).observe(stage);
+  return box;
+}
+// Games to go through by hand: an arrow is one move, held down it runs, and the arrow keys do the same. `games`: { moves, s, plies, say(ply) }; each opens at `plies`.
+function stepper(games) {
+  const stage = el('div', 'stage'), say = p(), next = el('button', '', 'Next game'), box = el('div', 'replay');
+  let at = 0, ply;
+  const show = to => {
+    const g = games[at], b = startBoard();
+    let m = null;
+    ply = within(0, to, g.moves.length);
+    g.moves.slice(0, ply).forEach((san, i) => { m = play(b, san, i % 2 ? -1 : 1); });
+    stage.replaceChildren(board(g.moves.slice(0, ply), g.s, m && (ply % 2 ? 1 : -1) === g.s ? [m.from, m.to] : []));
+    say.textContent = (games.length > 1 ? at + 1 + ' of ' + games.length + '. ' : '') + g.say(ply);
+    back.ariaDisabled = ply === 0;
+    on.ariaDisabled = ply === g.moves.length;
+    return m;
+  };
+  const go = by => { const before = ply, m = show(ply + by); if (ply !== before) knock(m?.cap); };
+  const arrow = (sign, name, by) => {
+    const button = el('button', '', sign);
+    let wait, held = false;
+    const run = () => { held = true; go(by); wait = setTimeout(run, 120); }, stop = () => clearTimeout(wait);
+    button.type = 'button';
+    button.ariaLabel = name;
+    button.onpointerdown = () => { held = false; wait = setTimeout(run, 400); };
+    button.onpointerup = button.onpointercancel = stop;
+    button.onpointerleave = () => { stop(); held = false; };
+    button.onclick = () => { if (!held) go(by); held = false; }; // letting go after a run is not one more move
+    return button;
+  };
+  const back = arrow('\u2190', 'One move back', -1), on = arrow('\u2192', 'One move on', 1);
+  next.type = 'button';
+  next.hidden = games.length < 2;
+  next.onclick = () => { at = (at + 1) % games.length; show(games[at].plies); };
+  box.onkeydown = e => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by) { e.preventDefault(); go(by); } };
+  box.halt = () => { at = 0; show(games[0].plies); }; // the shared picture shows the game the text is about
+  box.append(stage, el('div', 'steps', back, on), el('div', 'under', say, next));
+  box.halt();
   return box;
 }
 const within = (low, x, high) => Math.max(low, Math.min(high, x));
@@ -253,11 +291,9 @@ function breakingPanel(b) {
   })));
 }
 
-// The three biggest, fast, with a breath at the worst moment.
 const reel = (list, what) => list.map(({ game, plies }) => {
   const sums = balances(game.moves, game.s);
-  return { moves: game.moves, s: game.s, pace: ply => ply === plies ? 1000 : within(35, 5000 / game.moves.length, 120),
-    say: ply => { const x = sums[ply - 1] || 0; return what + game.vs + ', move ' + Math.ceil(ply / 2) + ': ' + (x ? many(Math.abs(x), 'point') + (x < 0 ? ' behind' : ' ahead') : 'level'); } };
+  return { moves: game.moves, s: game.s, plies, say: ply => { const x = sums[ply - 1] || 0; return what + game.vs + ', move ' + Math.ceil(ply / 2) + ': ' + (x ? many(Math.abs(x), 'point') + (x < 0 ? ' behind' : ' ahead') : 'level'); } };
 });
 function robberyPanel(r, n) {
   if (!r) return null;
@@ -266,7 +302,7 @@ function robberyPanel(r, n) {
     el('div', 'pair', el('div', '', giant('You stole', num(r.stolen)), p(per(r.stolen, r.usual.stolen))), el('div', '', giant('You gave away', num(r.given)), p(per(r.given, r.usual.given)))),
     p('A stolen game: you were at least five points of material behind for three full moves, and still won. A game given away is the reverse.'),
     p((stole ? 'Your best: ' : 'Your costliest: ') + many(best.behind, 'point') + (stole ? ' behind against ' : ' ahead of ') + rival(best.game) + ' at move ' + Math.ceil(best.plies / 2) + '. ' + outcome(best.game) + ' at move ' + Math.ceil(best.game.moves.length / 2) + '. ', link(best.game.url, 'The game')),
-  ], replay([...reel(stolen, 'Stolen from '), ...reel(given, 'Given to ')], board(best.game.moves.slice(0, best.plies), best.game.s), (stole ? 'Your best' : 'Your costliest') + ', move ' + Math.ceil(best.plies / 2)));
+  ], stepper([...reel(stolen, 'Stolen from '), ...reel(given, 'Given to ')]));
 }
 
 const mated = g => g.mater ? p('When you are mated, it is by a ' + PIECE[g.mater.p] + ' ' + pct(g.mater.share) + ' of the time, usual ' + pct(g.mater.usual) + '.') : '';
