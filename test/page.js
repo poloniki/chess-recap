@@ -13,6 +13,8 @@ process.on('exit', () => server.kill());
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   for (let i = 0; !await fetch(SITE).then(r => r.ok, () => false); i++) { if (i > 50) throw Error('the site did not start: ' + log.join('')); await new Promise(go => setTimeout(go, 200)); }
+  // A tab from an older version is told to do the work itself: it cannot draw what this version finds.
+  const old = await fetch(SITE + '/api/recap/chesscom/Tal?build=old').then(r => r.text()); if (old.trim() !== '{"alone":true}') throw Error('an old tab gets the new recap: ' + old.slice(0, 80));
   const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
   await Promise.all([['desktop', 1280, 860], ['phone', 360, 800]].map(async ([name, width, height]) => {
     const context = await browser.newContext({ viewport: { width, height }, ...(name === 'phone' ? { isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { permissions: ['clipboard-read', 'clipboard-write'] }) }), page = await context.newPage(), errors = [];

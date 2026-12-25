@@ -8,6 +8,8 @@ export const maxDuration = 120;
 export async function GET(request, { params }) {
   const { site: at, name: user } = await params, site = SITES[at];
   if (!site || !NICKNAME.test(user)) return new Response(null, { status: 404 });
+  // A tab from before the last update cannot draw what this version finds, but it can still do the work itself.
+  if (request.nextUrl.searchParams.get('build') !== process.env.BUILD) return new Response('{"alone":true}\n');
   let tz = request.nextUrl.searchParams.get('tz') || 'UTC';
   try { Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'UTC'; }
 

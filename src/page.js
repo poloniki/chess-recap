@@ -62,7 +62,7 @@ async function get(url, options) {
 
 // The server reads the year and keeps the recap, so for most visitors it is there at once. Returns nothing when the server cannot do it now.
 async function ask(user, site, progress) {
-  const r = await fetch('/api/recap/' + slug(site) + '/' + encodeURIComponent(user) + '?tz=' + encodeURIComponent(own)).catch(() => null);
+  const r = await fetch('/api/recap/' + slug(site) + '/' + encodeURIComponent(user) + '?build=' + process.env.BUILD + '&tz=' + encodeURIComponent(own)).catch(() => null);
   if (!r?.ok) return;
   for (const lines = jsonLines(r.body);;) {
     const { value } = await lines.next().catch(() => ({})); // a connection that breaks off counts as no answer
